@@ -1,9 +1,9 @@
 """CLI interface for sift-kg."""
 
 import logging
+from enum import StrEnum
 from pathlib import Path
 
-import click
 import typer
 from rich.console import Console
 from rich.table import Table
@@ -18,6 +18,18 @@ app = typer.Typer(
 )
 
 console = Console()
+
+
+class Extractor(StrEnum):
+    kreuzberg = "kreuzberg"
+    pdfplumber = "pdfplumber"
+
+
+class OcrBackend(StrEnum):
+    tesseract = "tesseract"
+    easyocr = "easyocr"
+    paddleocr = "paddleocr"
+    gcv = "gcv"
 
 
 def _load_domain(config: SiftConfig, domain_name: str = "schema-free"):
@@ -82,17 +94,15 @@ def extract(
         False, "--force", "-f", help="Re-extract all documents, ignoring cached results"
     ),
     use_ocr: bool = typer.Option(False, "--ocr", help="Enable OCR for scanned documents"),
-    extractor: str | None = typer.Option(
+    extractor: Extractor | None = typer.Option(
         None,
         "--extractor",
         help="Extraction backend",
-        click_type=click.Choice(["kreuzberg", "pdfplumber"]),
     ),
-    ocr_backend: str | None = typer.Option(
+    ocr_backend: OcrBackend | None = typer.Option(
         None,
         "--ocr-backend",
         help="OCR backend",
-        click_type=click.Choice(["tesseract", "easyocr", "paddleocr", "gcv"]),
     ),
     ocr_language: str | None = typer.Option(
         None, "--ocr-language", help="OCR language code (ISO 639-3, e.g. eng, fra, deu)"
