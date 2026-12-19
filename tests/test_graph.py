@@ -11,7 +11,7 @@ from sift_kg.graph.builder import (
     flag_relations_for_review,
 )
 from sift_kg.graph.knowledge_graph import KnowledgeGraph
-from sift_kg.graph.postprocessor import remove_redundant_edges
+from sift_kg.graph.postprocessor import prune_isolated_entities, remove_redundant_edges
 
 
 class TestKnowledgeGraph:
@@ -435,6 +435,36 @@ class TestPostprocessor:
         stats = remove_redundant_edges(kg)
         assert stats["transitive_removed"] == 1
         assert kg.relation_count == 2
+
+    def test_transitive_cycle_keeps_location(self):
+        """An entity keeps a location when its locations contain each other."""
+        kg = KnowledgeGraph()
+        kg.add_entity("a", "ORG", "A")
+        kg.add_entity("b", "LOC", "B")
+        kg.add_entity("c", "LOC", "C")
+
+        # B in C and C in B, so each of A's edges looks redundant
+        kg.add_relation("r1", "a", "b", "LOCATED_IN")
+        kg.add_relation("r2", "a", "c", "LOCATED_IN")
+        kg.add_relation("r3", "b", "c", "LOCATED_IN")
+        kg.add_relation("r4", "c", "b", "LOCATED_IN")
+
+        stats = remove_redundant_edges(kg)
+        assert stats["transitive_removed"] == 1
+        assert len(kg.get_relations("a", "out")) == 1
+        assert prune_isolated_entities(kg)["entities_pruned"] == 0
+
+    def test_transitive_chain_fully_reduced(self):
+        """Every shortcut in a longer chain is removed."""
+        kg = KnowledgeGraph()
+        for node in "abcd":
+            kg.add_entity(node, "LOC", node)
+        for source, target in ("ab", "ac", "ad", "bc", "bd", "cd"):
+            kg.add_relation(source + target, source, target, "LOCATED_IN")
+
+        stats = remove_redundant_edges(kg)
+        assert stats["transitive_removed"] == 3
+        assert set(kg.graph.edges()) == {("a", "b"), ("b", "c"), ("c", "d")}
 
     def test_dry_run_no_modification(self):
         """Dry run reports stats but doesn't modify graph."""

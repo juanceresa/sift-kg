@@ -111,12 +111,22 @@ def remove_redundant_edges(
         for u, v, _k in typed_edges:
             adjacency.setdefault(u, set()).add(v)
 
+        # Pairs that are still connected. In a cycle (B→C and C→B), A→B and A→C
+        # are each redundant because of the other, so only one can be removed.
+        remaining = nx.DiGraph((u, v) for u, v, _k in typed_edges)
+
         # For each A→C edge, check if A→B→C path exists
         for source, target, key in typed_edges:
             intermediates = adjacency.get(source, set())
             for mid in intermediates:
                 if mid != target and target in adjacency.get(mid, set()):
-                    # A→B→C exists, so A→C is redundant
+                    # A→B→C exists, so A→C is redundant, unless the edges
+                    # removed before it were the only other way to reach C
+                    if remaining.has_edge(source, target):
+                        remaining.remove_edge(source, target)
+                        if not nx.has_path(remaining, source, target):
+                            remaining.add_edge(source, target)
+                            break
                     try:
                         if not dry_run:
                             kg.graph.remove_edge(source, target, key=key)
